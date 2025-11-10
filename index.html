@@ -1,0 +1,1154 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Turing Machine: a×b×c Multiplier</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { font-family: system-ui, -apple-system, Segoe UI, Roboto, Ubuntu, Cantarell, Noto Sans, Arial, "Apple Color Emoji", "Segoe UI Emoji"; background: #f6f7fb; color: #27303f; margin: 0; padding: 24px; }
+    .container { max-width: 1200px; margin: 0 auto; }
+    h1 { margin: 0 0 8px; }
+    .card { background: #fff; border-radius: 16px; padding: 20px; box-shadow: 0 6px 20px rgba(0,0,0,0.08); margin-bottom: 16px; }
+    .row { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+    @media (max-width: 920px) { .row { grid-template-columns: 1fr; } }
+
+    .tape-container { background: #f2f4f8; border-radius: 10px; padding: 12px; overflow-x: auto; }
+    .tape { display: flex; gap: 4px; min-width: max-content; }
+    .cell { position: relative; width: 44px; height: 44px; border-radius: 8px; border: 2px solid #6b7cff; background: #fff; display: flex; align-items: center; justify-content: center; font-weight: 700; }
+    .cell.active { background: #6b7cff; color: #fff; }
+    .cell.marked { background: #ffe69b; border-color: #ffb703; }
+    .cell.result { background: #e7fff1; border-color: #2ecc71; }
+    .head { position: absolute; top: -26px; font-size: 18px; }
+
+    .controls { display: flex; gap: 10px; flex-wrap: wrap; }
+    .btn { border: 0; padding: 10px 16px; border-radius: 10px; font-weight: 700; cursor: pointer; }
+    .btn-primary { background: #6b7cff; color: white; }
+    .btn-secondary { background: #eef1f6; color: #27303f; }
+    .btn:disabled { opacity: 0.6; cursor: not-allowed; }
+
+    .input-group { display: flex; align-items: center; gap: 8px; margin: 8px 0; }
+    .input-group input { width: 110px; padding: 8px; border: 2px solid #6b7cff; border-radius: 8px; font-size: 14px; }
+
+    .state-info { background: #6b7cff; color: white; padding: 10px 14px; border-radius: 10px; font-weight: 600; }
+    .log { max-height: 280px; overflow: auto; background: #fafbff; border: 1px solid #eef1f6; border-radius: 10px; padding: 10px; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace; }
+    .log-entry { padding: 6px 8px; border-left: 3px solid #6b7cff; margin: 4px 0; background: #fff; border-radius: 6px; }
+    .log-entry.important { background: #fff6cc; font-weight: 700; }
+    code { background: #eef1f6; padding: 2px 6px; border-radius: 6px; font-weight: 700; }
+  </style>
+  <meta name="color-scheme" content="light dark" />
+  <style>
+    @media (prefers-color-scheme: dark) {
+      body { background: #0f1218; color: #e9eef8; }
+      .card { background: #161b22; box-shadow: none; border: 1px solid #212938; }
+      .tape-container { background: #0f1218; }
+      .cell { background: #0f1218; color: #e9eef8; border-color: #6b7cff; }
+      .cell.active { background: #6b7cff; color: #0f1218; }
+      .cell.result { background: #123421; border-color: #2ecc71; color: #caffd7; }
+      .cell.marked { background: #3a2a00; border-color: #ffb703; color: #ffe8a1; }
+      .btn-secondary { background: #212938; color: #c8d2e0; }
+      .log { background: #0f1218; border-color: #212938; }
+      code { background: #212938; }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="card">
+      <h1>🤖 Turing Machine: a×b×c Multiplier</h1>
+      <p>Unary multiplication using triple nested repeated addition</p>
+    </div>
+
+    <div class="row">
+      <div class="card">
+        <h2>Inputs</h2>
+        <div class="input-group">
+          <label for="inputA">a =</label>
+          <input type="number" id="inputA" min="1" max="12" value="3" />
+          <span>(outer)</span>
+        </div>
+        <div class="input-group">
+          <label for="inputB">b =</label>
+          <input type="number" id="inputB" min="1" max="12" value="2" />
+          <span>(middle)</span>
+        </div>
+        <div class="input-group">
+          <label for="inputC">c =</label>
+          <input type="number" id="inputC" min="1" max="12" value="2" />
+          <span>(inner)</span>
+        </div>
+        <div class="controls" style="margin-top: 12px;">
+          <button class="btn btn-primary" onclick="initializeMachine()">Initialize</button>
+          <button class="btn btn-primary" id="runBtn" onclick="runMachine()">Run</button>
+          <button class="btn btn-secondary" id="stepBtn" onclick="stepMachine()">Step</button>
+          <button class="btn btn-secondary" id="pauseBtn" onclick="pauseMachine()" disabled>Pause</button>
+          <button class="btn btn-secondary" onclick="resetMachine()">Reset</button>
+        </div>
+        <div style="margin-top: 10px;">
+          <label>Speed: </label>
+          <input type="range" id="speedControl" min="50" max="1200" value="300" step="50" />
+          <span id="speedLabel">300ms</span>
+        </div>
+        <div class="state-info" id="stateInfo" style="margin-top: 10px;">State: INIT | Step: 0</div>
+      </div>
+
+      <div class="card">
+        <h2>Tape</h2>
+        <div class="tape-container"><div class="tape" id="tape"></div></div>
+        <div class="log" id="log"></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>How it works</h2>
+      <p><strong>Tape format:</strong> <code>B a 0 b 0 c 0 BBB...</code> (after the third 0, the blanks become the result).</p>
+            <ul>
+        <li>Consume A: turn the next left 1 to B</li>
+        <li>Loop B: for each 1 in B, mark it X and loop C</li>
+        <li>Loop C: for each 1 in C, mark it X and append a 1 to the far right (first B)</li>
+        <li>Restore C (X→1), continue B; when B done, restore B (X→1) and go back to A</li>
+                                <li>Cleanup: erase A/B/C 1s and Xs to B, replace all three 0 separators with B, then stop</li>
+      </ul>
+      <p><strong>Markers:</strong> B = blank/consumed, X = temporary mark, 0 = separator</p>
+    </div>
+  </div>
+
+  <script>
+    let tape = [];
+    let headPosition = 0;
+    let currentState = 'INIT';
+    let running = false;
+    let stepCount = 0;
+    let speed = 300;
+    let a = 3, b = 2, c = 2;
+    // Tracks the index immediately after the third separator (result start).
+    // Helps us keep result highlighting even after separators are erased in cleanup.
+    let resultStartIndex = null;
+
+    const speedControl = document.getElementById('speedControl');
+    const speedLabel = document.getElementById('speedLabel');
+    speedControl.addEventListener('input', (e) => {
+      speed = parseInt(e.target.value);
+      speedLabel.textContent = speed + 'ms';
+    });
+
+    function addLog(message, important=false) {
+      const log = document.getElementById('log');
+      const entry = document.createElement('div');
+      entry.className = 'log-entry' + (important ? ' important' : '');
+      entry.textContent = `[${stepCount}] ${message}`;
+      log.appendChild(entry);
+      log.scrollTop = log.scrollHeight;
+    }
+
+    function updateStateInfo() {
+      document.getElementById('stateInfo').textContent = `State: ${currentState} | Step: ${stepCount} | Head: ${headPosition} | Read: '${tape[headPosition]}'`;
+    }
+
+        function renderTape() {
+      const el = document.getElementById('tape');
+      el.innerHTML = '';
+      const start = Math.max(0, headPosition - 12);
+      const end = Math.min(tape.length, headPosition + 20);
+      for (let i = start; i < end; i++) {
+        const cell = document.createElement('div');
+        cell.className = 'cell';
+        if (i === headPosition) {
+          cell.classList.add('active');
+          const head = document.createElement('div');
+          head.className = 'head';
+          head.textContent = '👇';
+          cell.appendChild(head);
+        }
+        if (tape[i] === 'X') cell.classList.add('marked');
+                // result zone: after third 0 (or recorded start if separators were erased)
+                let isResult = false;
+                if (resultStartIndex !== null) {
+                    isResult = i >= resultStartIndex;
+                } else {
+                    let sep = 0;
+                    for (let j = 0; j < i; j++) if (tape[j] === '0') sep++;
+                    isResult = sep >= 3;
+                }
+                if (tape[i] === '1' && isResult) cell.classList.add('result');
+        const content = document.createElement('div');
+        content.textContent = tape[i];
+        cell.appendChild(content);
+        el.appendChild(cell);
+      }
+    }
+
+    function initializeMachine() {
+    a = parseInt(document.getElementById('inputA').value);
+      b = parseInt(document.getElementById('inputB').value);
+      c = parseInt(document.getElementById('inputC').value);
+
+      tape = [];
+      tape.push('B');
+      for (let i = 0; i < a; i++) tape.push('1');
+      tape.push('0');
+      for (let i = 0; i < b; i++) tape.push('1');
+      tape.push('0');
+      for (let i = 0; i < c; i++) tape.push('1');
+      tape.push('0');
+      for (let i = 0; i < a*b*c; i++) tape.push('B');
+
+    headPosition = 0;
+      currentState = 'MARK_A';
+      stepCount = 0;
+      running = false;
+    resultStartIndex = null;
+      document.getElementById('runBtn').disabled = false;
+      document.getElementById('stepBtn').disabled = false;
+      document.getElementById('pauseBtn').disabled = true;
+      document.getElementById('log').innerHTML = '';
+      addLog(`Init: a=${a}, b=${b}, c=${c}`, true);
+      addLog(`Expected product: ${a*b*c} ones`, true);
+      renderTape();
+      updateStateInfo();
+    }
+
+    function stepMachine() {
+      if (currentState === 'HALT') return;
+      const symbol = tape[headPosition];
+      let move = 0; // -1 left, 0 stay, 1 right
+
+      switch (currentState) {
+        case 'MARK_A':
+          // Consume next 1 in A → B; if 0: start cleanup
+          if (symbol === 'B') { move = 1; }
+          else if (symbol === '1') { tape[headPosition] = 'B'; currentState='GOTO_B'; move=1; addLog('A: 1→B'); }
+          else if (symbol === '0') { currentState='CLEANUP_START'; move=0; }
+          else { move = 1; }
+          break;
+
+        case 'GOTO_B':
+          if (symbol !== '0') move = 1; else { currentState='COPY_B'; move = 1; }
+          break;
+
+        case 'COPY_B':
+          if (symbol === '1') { tape[headPosition]='X'; currentState='GOTO_C'; move=1; addLog('B: 1→X'); }
+          else if (symbol === 'X') { move = 1; }
+          else if (symbol === '0') { currentState='RESTORE_B'; move=-1; }
+          break;
+
+        case 'GOTO_C':
+          if (symbol !== '0') move = 1; else { currentState='COPY_C'; move=1; }
+          break;
+
+        case 'COPY_C':
+          if (symbol === '1') { tape[headPosition]='X'; currentState='GOTO_END'; move=1; addLog('C: 1→X and append'); }
+          else if (symbol === 'X') { move = 1; }
+          else if (symbol === '0') { currentState='RESTORE_C'; move=-1; }
+          break;
+
+        case 'GOTO_END':
+          if (symbol === '1' || symbol === 'X' || symbol === '0') move = 1;
+          else if (symbol === 'B') { tape[headPosition]='1'; currentState='RETURN_C'; move=-1; addLog('Appended 1 at end'); }
+          break;
+
+        case 'RETURN_C':
+          if (symbol === '1' || symbol === '0') move = -1;
+          else if (symbol === 'X') { currentState='COPY_C'; move=1; }
+          break;
+
+        case 'RESTORE_C':
+          if (symbol === 'X') { tape[headPosition]='1'; move=-1; }
+          else if (symbol === '1') { move=-1; }
+          else if (symbol === '0') { currentState='RETURN_B_FROM_C'; move=-1; }
+          break;
+
+        case 'RETURN_B_FROM_C':
+          if (symbol !== '0') move = -1; else { currentState='COPY_B'; move=1; }
+          break;
+
+        case 'RESTORE_B':
+          if (symbol === 'X') { tape[headPosition]='1'; move=-1; }
+          else if (symbol === '1') { move=-1; }
+          else if (symbol === '0') { currentState='RETURN_A'; move=-1; }
+          break;
+
+        case 'RETURN_A':
+          if (symbol !== 'B') move = -1; else { currentState='MARK_A'; move=1; }
+          break;
+
+                case 'CLEANUP_START':
+                    // We're at first 0: erase it, then sweep right erasing any 1/X; stop at third 0
+                    if (symbol === '0') { tape[headPosition] = 'B'; }
+                    currentState = 'CLEANUP_AFTER_FIRST'; move = 1; break;
+
+                case 'CLEANUP_AFTER_FIRST':
+                    if (symbol === '1' || symbol === 'X') { tape[headPosition]='B'; move=1; }
+                    else if (symbol === '0') { tape[headPosition]='B'; currentState='CLEANUP_AFTER_SECOND'; move=1; }
+                    else { move=1; }
+          break;
+
+                case 'CLEANUP_AFTER_SECOND':
+                    if (symbol === '1' || symbol === 'X') { tape[headPosition]='B'; move=1; }
+                    else if (symbol === '0') {
+                        // Record result start (after third separator), replace 0 with B, then halt
+                        resultStartIndex = headPosition + 1;
+                        tape[headPosition] = 'B';
+                        let result = 0; for (let v of tape) if (v==='1') result++;
+                        addLog(`✅ COMPLETE! Result: ${result} ones`, true);
+                        addLog(`Verification: ${a}×${b}×${c} = ${a*b*c} ${result===a*b*c?'✓':'✗'}`, true);
+                        currentState='HALT'; move=0;
+                    } else { move=1; }
+                    break;
+      }
+
+      headPosition += move;
+      if (headPosition < 0) headPosition = 0;
+      stepCount++;
+      renderTape();
+      updateStateInfo();
+
+      if (stepCount > 200000) { addLog('Safety stop'); currentState='HALT'; running=false; }
+    }
+
+    function runMachine() {
+      running = true;
+      document.getElementById('runBtn').disabled = true;
+      document.getElementById('stepBtn').disabled = true;
+      document.getElementById('pauseBtn').disabled = false;
+      const tick = () => {
+        if (!running || currentState === 'HALT') { running=false; document.getElementById('runBtn').disabled=false; document.getElementById('stepBtn').disabled=false; document.getElementById('pauseBtn').disabled=true; return; }
+        stepMachine();
+        setTimeout(tick, speed);
+      };
+      tick();
+    }
+
+    function pauseMachine() {
+      running = false;
+      document.getElementById('runBtn').disabled = false;
+      document.getElementById('stepBtn').disabled = false;
+      document.getElementById('pauseBtn').disabled = true;
+      addLog('Paused');
+    }
+
+    function resetMachine() { running=false; pauseMachine(); initializeMachine(); }
+
+    // Initialize on load
+    initializeMachine();
+  </script>
+</body>
+</html>
+<!--
+    function stepMachine() {
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Turing Machine: a×b×c Multiplier</title>
+    <style>
+        * {
+            margin: 0;
+                case 'MARK_A':
+                    // Consume next '1' in A to B; if reach first 0, begin cleanup
+                    if(symbol === 'B') {
+                        move = 1;
+                    } else if(symbol === '1') {
+                        tape[headPosition] = 'B';
+                        currentState = 'GOTO_B';
+                        move = 1;
+                        addLog('Consumed A: set 1→B at ' + headPosition);
+                    } else if(symbol === '0') {
+                        currentState = 'CLEANUP_START';
+                        move = 0;
+                    } else {
+                        move = 1;
+                    }
+                    break;
+
+                case 'GOTO_B':
+                    // Move to start of B (after first 0)
+                    if(symbol !== '0') {
+                        move = 1;
+                    } else {
+                        currentState = 'COPY_B';
+                        move = 1;
+                    }
+                    break;
+
+                case 'COPY_B':
+                    // For each 1 in B: mark X and process C
+                    if(symbol === '1') {
+                        tape[headPosition] = 'X';
+                        currentState = 'GOTO_C';
+                        move = 1;
+                        addLog('Marked B digit X, process C');
+                    } else if(symbol === 'X') {
+                        move = 1;
+                    } else if(symbol === '0') {
+                        currentState = 'RESTORE_B';
+                        move = -1;
+                    }
+                    break;
+
+                case 'GOTO_C':
+                    // Move to start of C (after second 0)
+                    if(symbol !== '0') {
+                        move = 1;
+                    } else {
+                        currentState = 'COPY_C';
+                        move = 1;
+                    }
+                    break;
+
+                case 'COPY_C':
+                    // For each 1 in C: mark X then append 1 at end
+                    if(symbol === '1') {
+                        tape[headPosition] = 'X';
+                        currentState = 'GOTO_END';
+                        move = 1;
+                        addLog('Marked C digit X, append 1 at end');
+                    } else if(symbol === 'X') {
+                        move = 1;
+                    } else if(symbol === '0') {
+                        currentState = 'RESTORE_C';
+                        move = -1;
+                    }
+                    break;
+
+                case 'GOTO_END':
+                    // Go to first blank after third 0 and write 1
+                    if(symbol === '1' || symbol === 'X' || symbol === '0') {
+                        move = 1;
+                    } else if(symbol === 'B') {
+                        tape[headPosition] = '1';
+                        currentState = 'RETURN_C';
+                        move = -1;
+                        addLog('Appended 1 at end ' + headPosition);
+                    }
+                    break;
+
+                case 'RETURN_C':
+                    // Return to C section to find next X to the left and continue
+                    if(symbol === '1' || symbol === '0') {
+                        move = -1;
+                    } else if(symbol === 'X') {
+                        currentState = 'COPY_C';
+                        move = 1;
+                    }
+                    break;
+
+                case 'RESTORE_C':
+                    // Restore C X→1, move left until second 0, then back to B
+                    if(symbol === 'X') {
+                        tape[headPosition] = '1';
+                        move = -1;
+                    } else if(symbol === '1') {
+                        move = -1;
+                    } else if(symbol === '0') {
+                        currentState = 'RETURN_B_FROM_C';
+                        move = -1;
+                    }
+                    break;
+
+                case 'RETURN_B_FROM_C':
+                    // Move left to first 0, then continue B loop
+                    if(symbol !== '0') {
+                        move = -1;
+                    } else {
+                        currentState = 'COPY_B';
+                        move = 1;
+                    }
+                    break;
+
+                case 'RESTORE_B':
+                    // Restore B X→1, move left to first 0 then return to A
+                    if(symbol === 'X') {
+                        tape[headPosition] = '1';
+                        move = -1;
+                    } else if(symbol === '1') {
+                        move = -1;
+                    } else if(symbol === '0') {
+                        currentState = 'RETURN_A';
+                        move = -1;
+                    }
+                    break;
+
+                case 'RETURN_A':
+                    if(symbol !== 'B') {
+                        move = -1;
+                    } else {
+                        currentState = 'MARK_A';
+                        move = 1;
+                    }
+                    break;
+
+                case 'CLEANUP_START':
+                    // At first 0: begin erasing any remaining 1/X in A and B
+                    if(symbol === '0') {
+                        currentState = 'CLEANUP_AFTER_FIRST';
+                        move = 1;
+                    } else if(symbol === '1' || symbol === 'X') {
+                        tape[headPosition] = 'B';
+                        move = 1;
+                    } else {
+                        move = 1;
+                    }
+                    break;
+
+                case 'CLEANUP_AFTER_FIRST':
+                    // Erase B 1/X until second 0
+                    if(symbol === '1' || symbol === 'X') {
+                        tape[headPosition] = 'B';
+                        move = 1;
+                    } else if(symbol === '0') {
+                        currentState = 'CLEANUP_AFTER_SECOND';
+                        move = 1;
+                    } else {
+                        move = 1;
+                    }
+                    break;
+
+                case 'CLEANUP_AFTER_SECOND':
+                    // Erase C 1/X until third 0, then halt (do not erase third 0)
+                    if(symbol === '1' || symbol === 'X') {
+                        tape[headPosition] = 'B';
+                        move = 1;
+                    } else if(symbol === '0') {
+                        // Halt at third separator
+                        let resultCount = 0;
+                        for(let i = 0; i < tape.length; i++) {
+                            if(tape[i] === '1') resultCount++;
+                        }
+                        addLog('✅ COMPLETE! Result: ' + resultCount + ' ones', true);
+                        addLog('Verification: ' + a + '×' + b + '×' + c + ' = ' + (a*b*c) + (resultCount === a*b*c ? ' ✓' : ' ✗'), true);
+                        currentState = 'HALT';
+                        move = 0;
+                    } else {
+                        move = 1;
+                    }
+            break;
+        font-weight: bold;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+        }
+
+        .btn-primary {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+        }
+
+        .btn-primary:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 12px rgba(0,0,0,0.2);
+        }
+
+        .btn-secondary {
+            background: #f0f0f0;
+            color: #333;
+        }
+
+        .btn-secondary:hover {
+            background: #e0e0e0;
+        }
+
+        .btn:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+
+        .state-info {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            padding: 15px;
+            border-radius: 10px;
+            margin: 15px 0;
+            text-align: center;
+            font-size: 1.1em;
+        }
+
+        .input-section {
+            background: #f8f9fa;
+            padding: 20px;
+            border-radius: 10px;
+            margin: 20px 0;
+        }
+
+        .input-group {
+            display: flex;
+            gap: 10px;
+            align-items: center;
+            margin: 10px 0;
+        }
+
+        .input-group label {
+            font-weight: bold;
+            min-width: 80px;
+        }
+
+        .input-group input {
+            padding: 8px;
+            border: 2px solid #667eea;
+            border-radius: 5px;
+            font-size: 1em;
+            width: 100px;
+        }
+
+        .example-highlight {
+            background: linear-gradient(135deg, #84fab0 0%, #8fd3f4 100%);
+            padding: 15px;
+            border-radius: 10px;
+            margin: 15px 0;
+            border-left: 5px solid #667eea;
+        }
+
+        .algorithm-box {
+            background: #f8f9fa;
+            padding: 20px;
+            border-radius: 10px;
+            margin: 15px 0;
+            border-left: 5px solid #667eea;
+        }
+
+        .step-box {
+            background: white;
+            padding: 15px;
+            border-radius: 8px;
+            margin: 10px 0;
+            border: 2px solid #667eea;
+        }
+
+        .step-box h4 {
+            color: #667eea;
+            margin-bottom: 10px;
+        }
+
+        @keyframes fadeInDown {
+            from {
+                opacity: 0;
+                transform: translateY(-20px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        @keyframes fadeInUp {
+            from {
+                opacity: 0;
+                transform: translateY(20px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        @keyframes bounce {
+            0%, 100% { transform: translateY(0); }
+            50% { transform: translateY(-5px); }
+        }
+
+        .speed-control {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            justify-content: center;
+            margin: 15px 0;
+        }
+
+        .speed-control input {
+            width: 200px;
+        }
+
+        .log {
+            max-height: 300px;
+            overflow-y: auto;
+            background: #f8f9fa;
+            padding: 15px;
+            border-radius: 10px;
+            font-family: monospace;
+            font-size: 0.9em;
+            margin-top: 15px;
+        }
+
+        .log-entry {
+            padding: 5px;
+            margin: 3px 0;
+            border-left: 3px solid #667eea;
+            padding-left: 10px;
+        }
+
+        .log-entry.important {
+            background: #fff3cd;
+            font-weight: bold;
+        }
+
+        code {
+            background: #e9ecef;
+            padding: 2px 6px;
+            border-radius: 3px;
+            font-family: monospace;
+            font-weight: bold;
+        }
+
+        .tape-example {
+            font-family: monospace;
+            font-size: 1.1em;
+            background: #e9ecef;
+            padding: 10px;
+            border-radius: 5px;
+            margin: 10px 0;
+            text-align: center;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>🤖 Turing Machine: a×b×c Multiplier</h1>
+            <p>Multiplication through Repeated Addition</p>
+        </div>
+
+        <div class="main-content">
+            <div class="card concept-section">
+                <h2>💡 The Algorithm: Triple Repeated Addition</h2>
+                
+                <div class="algorithm-box">
+                    <p><strong>Core Concept:</strong> Multiplication is repeated addition!</p>
+                    <p style="margin-top: 10px;">To compute <strong>a × b</strong>, we add <strong>b</strong> to itself <strong>a</strong> times.</p>
+                </div>
+
+                <div class="step-box">
+                    <h4>📝 The Strategy</h4>
+                    <p><strong>Starting tape format:</strong> <code>B aaa 0 bbb 0 ccc 0 BBB...</code></p>
+                    <p style="margin-top: 10px;">Where:</p>
+                    <ul style="margin-left: 20px; margin-top: 5px;">
+                        <li><code>1</code> = digit (unary representation)</li>
+                        <li><code>0</code> = separator</li>
+                        <li>First group of 1s = <strong>a</strong> (outer multiplier)</li>
+                        <li>Second group of 1s = <strong>b</strong> (middle multiplier)</li>
+                        <li>Third group of 1s = <strong>c</strong> (inner multiplier)</li>
+                        <li>After third <code>0</code> the result 1s are written into <code>B</code>s</li>
+                        <li><code>B</code> = blank (becomes 1s in result)</li>
+                    </ul>
+                </div>
+
+                <div class="step-box">
+                    <h4>🔄 Step-by-Step Process</h4>
+                    <ol style="margin-left: 20px; line-height: 1.8;">
+                        <li><strong>Consume a:</strong> Replace leftmost '1' in A with <code>B</code></li>
+                        <li><strong>Loop B:</strong> For each '1' in B, mark it <code>X</code> and then loop C</li>
+                        <li><strong>Loop C:</strong> For each '1' in C, mark it <code>X</code>, append a <code>1</code> at the far right (first <code>B</code>)</li>
+                        <li><strong>Restore C:</strong> Turn all C <code>X</code> back to <code>1</code>, continue B</li>
+                        <li><strong>Restore B:</strong> Turn all B <code>X</code> back to <code>1</code>, return left to consume next A</li>
+                        <li><strong>Cleanup:</strong> When A is done, erase all remaining <code>1</code>/<code>X</code> in A,B,C to <code>B</code>. Stop when the third <code>0</code> is reached.</li>
+                    </ol>
+                </div>
+
+                <div class="example-highlight">
+                    <strong>🎯 Example: 3×2 = 6</strong>
+                    <div class="tape-example">1110110BBBBBB</div>
+                    
+                    <strong>Step 1:</strong> Mark first left 1
+                    <div class="tape-example">X110110BBBBBB</div>
+                    
+                    <strong>Step 2:</strong> Copy right block (11) to end
+                    <div class="tape-example">X110110BBBB11</div>
+                    
+                    <strong>Step 3:</strong> Mark second left 1
+                    <div class="tape-example">XX10110BBBB11</div>
+                    
+                    <strong>Step 4:</strong> Copy right block again
+                    <div class="tape-example">XX10110BB1111</div>
+                    
+                    <strong>Step 5:</strong> Mark third left 1
+                    <div class="tape-example">XXX0110BB1111</div>
+                    
+                    <strong>Step 6:</strong> Copy right block once more
+                    <div class="tape-example">XXX0110111111</div>
+                    
+                    <strong>Cleanup:</strong> Erase markers and separators
+                    <div class="tape-example">BBBBBBB111111</div>
+                    
+                    <strong>Result:</strong> 6 ones = 3×2 = 6 ✓
+                </div>
+            </div>
+
+            <div class="card">
+                <h2>🎮 Interactive Simulator</h2>
+                
+                <div class="input-section">
+                    <h3>Set Input Values</h3>
+                    <div class="input-group">
+                        <label>a =</label>
+                        <input type="number" id="inputA" min="1" max="6" value="2">
+                        <span>(times to add)</span>
+                    </div>
+                    <div class="input-group">
+                        <label>b =</label>
+                        <input type="number" id="inputB" min="1" max="6" value="2">
+                        <span>(value to add)</span>
+                    </div>
+                    <div class="input-group">
+                        <label>c =</label>
+                        <input type="number" id="inputC" min="1" max="6" value="2">
+                        <span>(inner multiplicand)</span>
+                    </div>
+                    <button class="btn btn-primary" onclick="initializeMachine()">Initialize Machine</button>
+                </div>
+
+                <div class="example-highlight">
+                    <strong>📝 Tape Format:</strong> <code>B aaa 0 bbb 0 ccc 0 BBB...</code>
+                    <br>Numbers in unary, three separators, result 1s are written into the trailing blanks after the third 0
+                </div>
+
+                <div class="state-info" id="stateInfo">
+                    Current State: INIT | Step: 0
+                </div>
+
+                <div class="tape-container">
+                    <div class="tape" id="tape"></div>
+                </div>
+
+                <div class="speed-control">
+                    <label>Speed:</label>
+                    <input type="range" id="speedControl" min="100" max="1500" value="500" step="100">
+                    <span id="speedLabel">500ms</span>
+                </div>
+
+                <div class="controls">
+                    <button class="btn btn-primary" id="runBtn" onclick="runMachine()">▶️ Run</button>
+                    <button class="btn btn-secondary" id="stepBtn" onclick="stepMachine()">⏭️ Step</button>
+                    <button class="btn btn-secondary" id="pauseBtn" onclick="pauseMachine()" disabled>⏸️ Pause</button>
+                    <button class="btn btn-secondary" onclick="resetMachine()">🔄 Reset</button>
+                </div>
+
+                <div class="log" id="log"></div>
+            </div>
+
+            <div class="card">
+                <h2>🔄 State Machine Transitions</h2>
+                
+                <div class="algorithm-box">
+                    <h3>State Diagram</h3>
+                    <ol style="margin-left: 20px; margin-top: 10px; line-height: 1.8;">
+                        <li><strong>MARK_A:</strong> Consume next '1' in A → B</li>
+                        <li><strong>GOTO_B:</strong> Move to start of B (after first 0)</li>
+                        <li><strong>COPY_B:</strong> For each B '1' → mark X → process C</li>
+                        <li><strong>GOTO_C:</strong> Move to start of C (after second 0)</li>
+                        <li><strong>COPY_C:</strong> For each C '1' → mark X → append 1 at end</li>
+                        <li><strong>RESTORE_C:</strong> Restore C X→1 then return to B</li>
+                        <li><strong>RESTORE_B:</strong> Restore B X→1 then return to A</li>
+                        <li><strong>CLEANUP_*:</strong> Erase A/B/C ones and Xs; replace the third 0 with B; halt</li>
+                        <li><strong>HALT:</strong> Done!</li>
+                    </ol>
+                </div>
+
+                <div class="step-box">
+                    <h4>Key Markers</h4>
+                    <p><code>1</code> - Digit in unary representation</p>
+                    <p><code>0</code> - Separator between sections</p>
+                    <p><code>X</code> - Marker for consumed left-block 1</p>
+                    <p><code>B</code> - Blank (becomes 1 in result)</p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let tape = [];
+        let headPosition = 0;
+        let currentState = 'INIT';
+        let running = false;
+        let stepCount = 0;
+        let speed = 500;
+    let a = 2, b = 2, c = 2;
+
+        const speedControl = document.getElementById('speedControl');
+        const speedLabel = document.getElementById('speedLabel');
+        
+        speedControl.addEventListener('input', (e) => {
+            speed = parseInt(e.target.value);
+            speedLabel.textContent = speed + 'ms';
+        });
+
+        function initializeMachine() {
+            a = parseInt(document.getElementById('inputA').value);
+            b = parseInt(document.getElementById('inputB').value);
+            c = parseInt(document.getElementById('inputC').value);
+            
+            // Create tape: B 111...0 111...0 111...0 BBB...
+            tape = [];
+            // Leading left boundary blank
+            tape.push('B');
+            for(let i = 0; i < a; i++) tape.push('1');
+            tape.push('0');
+            for(let i = 0; i < b; i++) tape.push('1');
+            tape.push('0');
+            for(let i = 0; i < c; i++) tape.push('1');
+            tape.push('0');
+            // Add blanks for result (need a*b blanks)
+            for(let i = 0; i < a * b * c; i++) tape.push('B');
+            
+            headPosition = 0;
+            currentState = 'MARK_A';
+            stepCount = 0;
+            running = false;
+            
+            renderTape();
+            updateStateInfo();
+            document.getElementById('log').innerHTML = '';
+            addLog('Machine initialized: a=' + a + ', b=' + b + ', c=' + c, true);
+            addLog('Expected result: ' + (a*b*c) + ' ones', true);
+            addLog('Tape format: B a 0 b 0 c 0 blanks', false);
+            document.getElementById('runBtn').disabled = false;
+            document.getElementById('stepBtn').disabled = false;
+            document.getElementById('pauseBtn').disabled = true;
+        }
+
+        function renderTape() {
+            const tapeEl = document.getElementById('tape');
+            tapeEl.innerHTML = '';
+            
+            const start = Math.max(0, headPosition - 10);
+            const end = Math.min(tape.length, headPosition + 15);
+            
+            for(let i = start; i < end; i++) {
+                const cell = document.createElement('div');
+                cell.className = 'cell';
+                if(i === headPosition) {
+                    cell.className += ' active';
+                    const head = document.createElement('div');
+                    head.className = 'head';
+                    head.textContent = '👇';
+                    cell.appendChild(head);
+                }
+                if(['X','Y'].includes(tape[i])) {
+                    cell.className += ' marked';
+                }
+                // Mark result 1s (after third 0 separator)
+                let sepCount = 0;
+                for(let j = 0; j < i; j++) {
+                    if(tape[j] === '0') sepCount++;
+                }
+                if(tape[i] === '1' && sepCount >= 3) {
+                    cell.className += ' result';
+                }
+                const content = document.createElement('div');
+                content.textContent = tape[i];
+                cell.appendChild(content);
+                tapeEl.appendChild(cell);
+            }
+        }
+
+        function updateStateInfo() {
+            document.getElementById('stateInfo').textContent = 
+                `State: ${currentState} | Step: ${stepCount} | Reading: '${tape[headPosition]}'`;
+        }
+
+        function addLog(message, isImportant = false) {
+            const log = document.getElementById('log');
+            const entry = document.createElement('div');
+            entry.className = 'log-entry' + (isImportant ? ' important' : '');
+            entry.textContent = `[${stepCount}] ${message}`;
+            log.appendChild(entry);
+            log.scrollTop = log.scrollHeight;
+        }
+
+        function stepMachine() {
+            if(currentState === 'HALT') {
+                return;
+            }
+
+            const symbol = tape[headPosition];
+            let move = 0; // 0=stay, -1=left, 1=right
+
+            switch(currentState) {
+                case 'MARK_LEFT':
+                    // Scan from left boundary (B). Mark the first '1' in the left block by erasing it to 'B'.
+                    if(symbol === 'B') {
+                        move = 1; // skip blanks/consumed
+                    } else if(symbol === '1') {
+                        tape[headPosition] = 'B'; // consume this left 1
+                        currentState = 'GOTO_RIGHT';
+                        move = 1;
+                        addLog('Consumed left 1 (set to B) at position ' + headPosition);
+                    } else if(symbol === '0') {
+                        // Hit the separator without finding a left 1 => cleanup phase
+                        currentState = 'CLEANUP_START';
+                        move = 0;
+                    } else {
+                        move = 1;
+                    }
+                    break;
+
+                case 'GOTO_RIGHT':
+                    // Move right past first separator to reach right block
+                    if(symbol === 'X' || symbol === '1') {
+                        move = 1;
+                    } else if(symbol === '0') {
+                        currentState = 'AT_RIGHT_START';
+                        move = 1;
+                    }
+                    break;
+
+                case 'AT_RIGHT_START':
+                    // Position at start of right block, prepare to copy
+                    if(symbol === '1') {
+                        currentState = 'COPY_RIGHT';
+                        move = 0;
+                    } else if(symbol === '0') {
+                        // Right block is done, go back to mark next left
+                        currentState = 'RETURN_LEFT';
+                        move = -1;
+                    }
+                    break;
+
+                case 'COPY_RIGHT':
+                    // For each 1 in right block, mark it temporarily and add 1 at end
+                    if(symbol === '1') {
+                        tape[headPosition] = 'X'; // Temporary marker for right block
+                        currentState = 'GOTO_END';
+                        move = 1;
+                        addLog('Copying right block digit');
+                    } else if(symbol === 'X') {
+                        // Skip already copied
+                        move = 1;
+                    } else if(symbol === '0') {
+                        // Done copying right block
+                        currentState = 'RESTORE_RIGHT';
+                        move = -1;
+                    }
+                    break;
+
+                case 'GOTO_END':
+                    // Move to the end to find first blank
+                    if(symbol === '1' || symbol === 'X' || symbol === '0') {
+                        move = 1;
+                    } else if(symbol === 'B') {
+                        tape[headPosition] = '1';
+                        currentState = 'RETURN_RIGHT';
+                        move = -1;
+                        addLog('Added 1 to result at position ' + headPosition);
+                    }
+                    break;
+
+                case 'RETURN_RIGHT':
+                    // Return to right block
+                    if(symbol === '1' || symbol === '0') {
+                        move = -1;
+                    } else if(symbol === 'X') {
+                        currentState = 'COPY_RIGHT';
+                        move = 1;
+                    }
+                    break;
+
+                case 'RESTORE_RIGHT':
+                    // Restore X markers back to 1 in right block
+                    if(symbol === 'X') {
+                        tape[headPosition] = '1';
+                        move = -1;
+                    } else if(symbol === '1') {
+                        move = -1;
+                    } else if(symbol === '0') {
+                        // Back at separator, return to left block
+                        currentState = 'RETURN_LEFT';
+                        move = -1;
+                    }
+                    break;
+
+                case 'RETURN_LEFT':
+                    // Move to left boundary (a B), then step right and continue marking next left 1
+                    if(symbol !== 'B') {
+                        move = -1;
+                    } else {
+                        currentState = 'MARK_LEFT';
+                        move = 1;
+                    }
+                    break;
+                case 'CLEANUP_START':
+                    // At first separator '0' -> erase it
+                    if(symbol === '0') {
+                        tape[headPosition] = 'B';
+                        currentState = 'CLEANUP_ERASE_RIGHT';
+                        move = 1;
+                        addLog('Cleanup: erased first separator 0');
+                    } else {
+                        // If not exactly at 0, adjust left/right minimally
+                        move = (symbol === '1' ? -1 : 1);
+                    }
+                    break;
+
+                case 'CLEANUP_ERASE_RIGHT':
+                    // Erase multiplicand 1s until reaching trailing separator 0
+                    if(symbol === '1') {
+                        tape[headPosition] = 'B';
+                        move = 1;
+                    } else if(symbol === '0') {
+                        tape[headPosition] = 'B';
+                        // Finished cleanup
+                        // Count final result
+                        let resultCount2 = 0;
+                        for(let i = 0; i < tape.length; i++) {
+                            if(tape[i] === '1') resultCount2++;
+                        }
+                        addLog('✅ COMPLETE! Result: ' + resultCount2 + ' ones', true);
+                        addLog('Verification: ' + a + '×' + b + ' = ' + (a*b) + (resultCount2 === a*b ? ' ✓' : ' ✗'), true);
+                        currentState = 'HALT';
+                        move = 0;
+                    } else {
+                        // Should not hit B before the second 0, but keep moving right if needed
+                        move = 1;
+                    }
+                    break;
+            }
+
+            headPosition += move;
+            if(headPosition < 0) headPosition = 0;
+            
+            stepCount++;
+            renderTape();
+            updateStateInfo();
+
+            if(stepCount > 2000) {
+                addLog('⚠️ Safety limit reached (2000 steps)');
+                currentState = 'HALT';
+                pauseMachine();
+            }
+        }
+
+        function runMachine() {
+            running = true;
+            document.getElementById('runBtn').disabled = true;
+            document.getElementById('stepBtn').disabled = true;
+            document.getElementById('pauseBtn').disabled = false;
+            
+            function step() {
+                if(!running || currentState === 'HALT') {
+                    running = false;
+                    document.getElementById('runBtn').disabled = false;
+                    document.getElementById('stepBtn').disabled = false;
+                    document.getElementById('pauseBtn').disabled = true;
+                    return;
+                }
+                stepMachine();
+                setTimeout(step, speed);
+            }
+            step();
+        }
+
+        function pauseMachine() {
+            running = false;
+            document.getElementById('runBtn').disabled = false;
+            document.getElementById('stepBtn').disabled = false;
+            document.getElementById('pauseBtn').disabled = true;
+            addLog('⏸️ Paused');
+        }
+
+        function resetMachine() {
+            running = false;
+            pauseMachine();
+            initializeMachine();
+        }
+
+        // Initialize on load
+        initializeMachine();
+    </script>
+</body>
+</html>
